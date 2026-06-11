@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/api/client.ts","./src/components/constrainteditor/index.tsx","./src/components/pipelinecanvas/tasknode.tsx","./src/components/pipelinecanvas/index.tsx","./src/components/proposalreview/index.tsx","./src/components/taskpanel/index.tsx"],"errors":true,"version":"5.6.3"}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Task } from "../../api/client";
+import { PayloadEditor, payloadToRows, rowsToPayload, type PayloadRow } from "../PayloadEditor";
 
 interface TaskPanelProps {
   task: Task | null;
@@ -14,13 +15,13 @@ interface TaskPanelProps {
 
 export function TaskPanel({ task, onSave, onSubmitChange }: TaskPanelProps) {
   const [title, setTitle] = useState("");
-  const [payloadJson, setPayloadJson] = useState("{}");
+  const [payloadRows, setPayloadRows] = useState<PayloadRow[]>([]);
   const [status, setStatus] = useState<Task["status"]>("todo");
 
   useEffect(() => {
     if (task) {
       setTitle(task.title);
-      setPayloadJson(JSON.stringify(task.payload, null, 2));
+      setPayloadRows(payloadToRows(task.payload));
       setStatus(task.status);
     }
   }, [task]);
@@ -29,18 +30,24 @@ export function TaskPanel({ task, onSave, onSubmitChange }: TaskPanelProps) {
     return <div className="panel empty">选择任务节点进行编辑</div>;
   }
 
+  const resolvePayload = () => {
+    const result = rowsToPayload(payloadRows);
+    if (result.error) {
+      alert(result.error);
+      return null;
+    }
+    return result.payload!;
+  };
+
   const apply = () => {
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
       alert("任务名称不能为空");
       return;
     }
-    try {
-      const payload = JSON.parse(payloadJson) as Record<string, unknown>;
-      onSave(task.id, trimmedTitle, payload, status);
-    } catch {
-      alert("Payload JSON 格式无效");
-    }
+    const nextPayload = resolvePayload();
+    if (!nextPayload) return;
+    onSave(task.id, trimmedTitle, nextPayload, status);
   };
 
   const propagate = () => {
@@ -49,23 +56,21 @@ export function TaskPanel({ task, onSave, onSubmitChange }: TaskPanelProps) {
       alert("任务名称不能为空");
       return;
     }
-    try {
-      const payload = JSON.parse(payloadJson) as Record<string, unknown>;
-      const patch: Array<Record<string, unknown>> = [];
-      if (trimmedTitle !== task.title) {
-        patch.push({ op: "replace", path: "/title", value: trimmedTitle });
-      }
-      if (status !== task.status) {
-        patch.push({ op: "replace", path: "/status", value: status });
-      }
-      if (JSON.stringify(payload) !== JSON.stringify(task.payload)) {
-        patch.push({ op: "replace", path: "/payload", value: payload });
-      }
-      if (patch.length === 0) return;
-      onSubmitChange(task.id, patch);
-    } catch {
-      alert("Payload JSON 格式无效");
+    const nextPayload = resolvePayload();
+    if (!nextPayload) return;
+
+    const patch: Array<Record<string, unknown>> = [];
+    if (trimmedTitle !== task.title) {
+      patch.push({ op: "replace", path: "/title", value: trimmedTitle });
     }
+    if (status !== task.status) {
+      patch.push({ op: "replace", path: "/status", value: status });
+    }
+    if (JSON.stringify(nextPayload) !== JSON.stringify(task.payload)) {
+      patch.push({ op: "replace", path: "/payload", value: nextPayload });
+    }
+    if (patch.length === 0) return;
+    onSubmitChange(task.id, patch);
   };
 
   return (
@@ -83,14 +88,10 @@ export function TaskPanel({ task, onSave, onSubmitChange }: TaskPanelProps) {
           <option value="blocked">blocked</option>
         </select>
       </label>
-      <label>
-        Payload (JSON)
-        <textarea
-          rows={12}
-          value={payloadJson}
-          onChange={(e) => setPayloadJson(e.target.value)}
-        />
-      </label>
+      <div className="payload-section">
+        <span className="payload-label">Payload</span>
+        <PayloadEditor rows={payloadRows} onRowsChange={setPayloadRows} />
+      </div>
       <div className="row">
         <button onClick={apply}>保存</button>
         <button className="primary" onClick={propagate}>

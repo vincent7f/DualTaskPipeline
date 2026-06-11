@@ -202,3 +202,73 @@ button:disabled {
   padding-left: 1rem;
   font-size: 0.8rem;
 }
+
+.payload-section {
+  margin-bottom: 0.5rem;
+}
+
+.payload-label {
+  display: block;
+  font-size: 0.8rem;
+  margin-bottom: 0.25rem;
+}
+
+.payload-editor {
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.payload-header {
+  display: grid;
+  grid-template-columns: 1fr 1fr 52px;
+  gap: 0.35rem;
+  padding: 0.35rem 0.5rem;
+  background: #f1f5f9;
+  font-size: 0.7rem;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.payload-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 52px;
+  gap: 0.35rem;
+  padding: 0.35rem 0.5rem;
+  border-top: 1px solid #e2e8f0;
+  align-items: center;
+}
+
+.payload-row input {
+  min-width: 0;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  font-size: 0.75rem;
+}
+
+.payload-remove {
+  padding: 0.2rem 0.35rem;
+  font-size: 0.7rem;
+  color: #dc2626;
+  border-color: #fecaca;
+}
+
+.payload-empty {
+  padding: 0.75rem 0.5rem;
+  font-size: 0.75rem;
+  color: #94a3b8;
+  text-align: center;
+  border-top: 1px solid #e2e8f0;
+}
+
+.payload-add {
+  width: 100%;
+  border: none;
+  border-top: 1px solid #e2e8f0;
+  border-radius: 0;
+  padding: 0.4rem;
+  font-size: 0.75rem;
+  color: #2563eb;
+  background: #f8fafc;
+}
