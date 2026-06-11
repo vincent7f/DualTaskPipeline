@@ -1,0 +1,204 @@
+:root {
+  font-family: Inter, system-ui, sans-serif;
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.toolbar {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.subtitle {
+  opacity: 0.8;
+  font-size: 0.85rem;
+}
+
+main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 360px;
+  min-height: 0;
+}
+
+.center {
+  min-height: 480px;
+}
+
+.canvas-wrap {
+  width: 100%;
+  height: calc(100vh - 56px);
+  background: #fff;
+}
+
+.sidebar {
+  border-left: 1px solid #cbd5e1;
+  background: #f8fafc;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+
+.panel {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0.75rem;
+}
+
+.panel.empty,
+.empty-state {
+  color: #64748b;
+  padding: 2rem;
+  text-align: center;
+}
+
+.panel h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  margin-bottom: 0.5rem;
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+}
+
+textarea {
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+}
+
+.row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+button {
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  border-radius: 6px;
+  padding: 0.35rem 0.65rem;
+  cursor: pointer;
+}
+
+button.primary {
+  background: #2563eb;
+  color: #fff;
+  border-color: #2563eb;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.task-node {
+  min-width: 140px;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid #64748b;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 8%);
+  cursor: pointer;
+}
+
+.task-meta {
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.proposal-card {
+  border-top: 1px solid #e2e8f0;
+  padding-top: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.proposal-card pre {
+  font-size: 0.7rem;
+  background: #f1f5f9;
+  padding: 0.5rem;
+  overflow: auto;
+}
+
+.dir {
+  font-size: 0.7rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  background: #e2e8f0;
+}
+
+.dir.upstream {
+  background: #fecaca;
+}
+
+.dir.downstream {
+  background: #bfdbfe;
+}
+
+.dir.constraint {
+  background: #fef08a;
+}
+
+.ok {
+  color: #16a34a;
+  font-size: 0.85rem;
+}
+
+.err {
+  color: #dc2626;
+  font-size: 0.85rem;
+}
+
+.task-picks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.constraint-list {
+  margin: 0.5rem 0 0;
+  padding-left: 1rem;
+  font-size: 0.8rem;
+}
