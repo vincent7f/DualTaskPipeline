@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, type Pipeline, type Task } from "./api/client";
 import { ConstraintEditor } from "./components/ConstraintEditor";
 import { PipelineCanvas } from "./components/PipelineCanvas";
@@ -126,6 +126,14 @@ function AppShell() {
     [pipelinesQuery.data, pipelineId]
   );
 
+  useEffect(() => {
+    if (!selectedTask || !tasksQuery.data) return;
+    const updated = tasksQuery.data.find((t) => t.id === selectedTask.id);
+    if (updated && updated !== selectedTask) {
+      setSelectedTask(updated);
+    }
+  }, [tasksQuery.data, selectedTask]);
+
   return (
     <div className="app">
       <header>
@@ -175,8 +183,8 @@ function AppShell() {
         <aside className="sidebar">
           <TaskPanel
             task={selectedTask}
-            onSave={(taskId, payload, status) =>
-              updateTask.mutate({ taskId, body: { payload, status } })
+            onSave={(taskId, title, payload, status) =>
+              updateTask.mutate({ taskId, body: { title, payload, status } })
             }
             onSubmitChange={(taskId, patch) => submitChange.mutate({ taskId, patch })}
           />

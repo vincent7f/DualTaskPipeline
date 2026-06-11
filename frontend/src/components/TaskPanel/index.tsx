@@ -3,16 +3,23 @@ import type { Task } from "../../api/client";
 
 interface TaskPanelProps {
   task: Task | null;
-  onSave: (taskId: string, payload: Record<string, unknown>, status: Task["status"]) => void;
+  onSave: (
+    taskId: string,
+    title: string,
+    payload: Record<string, unknown>,
+    status: Task["status"]
+  ) => void;
   onSubmitChange: (taskId: string, patch: Array<Record<string, unknown>>) => void;
 }
 
 export function TaskPanel({ task, onSave, onSubmitChange }: TaskPanelProps) {
+  const [title, setTitle] = useState("");
   const [payloadJson, setPayloadJson] = useState("{}");
   const [status, setStatus] = useState<Task["status"]>("todo");
 
   useEffect(() => {
     if (task) {
+      setTitle(task.title);
       setPayloadJson(JSON.stringify(task.payload, null, 2));
       setStatus(task.status);
     }
@@ -23,18 +30,31 @@ export function TaskPanel({ task, onSave, onSubmitChange }: TaskPanelProps) {
   }
 
   const apply = () => {
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle) {
+      alert("任务名称不能为空");
+      return;
+    }
     try {
       const payload = JSON.parse(payloadJson) as Record<string, unknown>;
-      onSave(task.id, payload, status);
+      onSave(task.id, trimmedTitle, payload, status);
     } catch {
       alert("Payload JSON 格式无效");
     }
   };
 
   const propagate = () => {
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle) {
+      alert("任务名称不能为空");
+      return;
+    }
     try {
       const payload = JSON.parse(payloadJson) as Record<string, unknown>;
       const patch: Array<Record<string, unknown>> = [];
+      if (trimmedTitle !== task.title) {
+        patch.push({ op: "replace", path: "/title", value: trimmedTitle });
+      }
       if (status !== task.status) {
         patch.push({ op: "replace", path: "/status", value: status });
       }
@@ -50,7 +70,10 @@ export function TaskPanel({ task, onSave, onSubmitChange }: TaskPanelProps) {
 
   return (
     <div className="panel">
-      <h3>{task.title}</h3>
+      <label>
+        任务名称
+        <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} />
+      </label>
       <label>
         Status
         <select value={status} onChange={(e) => setStatus(e.target.value as Task["status"])}>
