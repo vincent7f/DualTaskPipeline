@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
-import type { Task } from "../../api/client";
+import { useEffect, useMemo, useState } from "react";
+import type { Constraint, Task } from "../../api/client";
 import { PayloadEditor, payloadToRows, rowsToPayload, type PayloadRow } from "../PayloadEditor";
 
 interface TaskPanelProps {
   task: Task | null;
+  tasks: Task[];
+  constraints: Constraint[];
+  onSelectConstraint?: (constraint: Constraint) => void;
   onSave: (
     taskId: string,
     title: string,
@@ -13,7 +16,14 @@ interface TaskPanelProps {
   onSubmitChange: (taskId: string, patch: Array<Record<string, unknown>>) => void;
 }
 
-export function TaskPanel({ task, onSave, onSubmitChange }: TaskPanelProps) {
+export function TaskPanel({
+  task,
+  tasks,
+  constraints,
+  onSelectConstraint,
+  onSave,
+  onSubmitChange,
+}: TaskPanelProps) {
   const [title, setTitle] = useState("");
   const [payloadRows, setPayloadRows] = useState<PayloadRow[]>([]);
   const [status, setStatus] = useState<Task["status"]>("todo");
@@ -25,6 +35,13 @@ export function TaskPanel({ task, onSave, onSubmitChange }: TaskPanelProps) {
       setStatus(task.status);
     }
   }, [task]);
+
+  const taskMap = useMemo(() => Object.fromEntries(tasks.map((t) => [t.id, t])), [tasks]);
+
+  const linkedConstraints = useMemo(() => {
+    if (!task) return [];
+    return constraints.filter((c) => c.task_ids.includes(task.id));
+  }, [task, constraints]);
 
   if (!task) {
     return <div className="panel empty">选择任务节点进行编辑</div>;
@@ -91,6 +108,35 @@ export function TaskPanel({ task, onSave, onSubmitChange }: TaskPanelProps) {
       <div className="payload-section">
         <span className="payload-label">Payload</span>
         <PayloadEditor rows={payloadRows} onRowsChange={setPayloadRows} />
+      </div>
+      <div className="task-constraints-section">
+        <span className="payload-label">横向约束</span>
+        {linkedConstraints.length === 0 ? (
+          <div className="task-constraints-empty">暂无关联约束</div>
+        ) : (
+          <ul className="task-constraint-list">
+            {linkedConstraints.map((c) => {
+              const relatedTasks = c.task_ids
+                .filter((id) => id !== task.id)
+                .map((id) => taskMap[id]?.title ?? id);
+              return (
+                <li
+                  key={c.id}
+                  className={onSelectConstraint ? "clickable" : undefined}
+                  onClick={onSelectConstraint ? () => onSelectConstraint(c) : undefined}
+                >
+                  <strong>{c.name}</strong>
+                  <div className="constraint-desc">{c.description}</div>
+                  {relatedTasks.length > 0 && (
+                    <div className="task-constraint-related">
+                      关联任务: {relatedTasks.join("、")}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
       <div className="row">
         <button onClick={apply}>保存</button>

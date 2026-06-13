@@ -2,11 +2,6 @@ const API_BASE = "/api";
 
 export type TaskStatus = "todo" | "in_progress" | "done" | "blocked";
 export type EdgeType = "feeds" | "blocks" | "relates";
-export type ConstraintType =
-  | "field_equality"
-  | "field_sum"
-  | "temporal"
-  | "status_implication";
 export type ProposalStatus = "pending" | "approved" | "rejected";
 
 export interface Pipeline {
@@ -41,8 +36,7 @@ export interface Constraint {
   id: string;
   pipeline_id: string;
   name: string;
-  constraint_type: ConstraintType;
-  definition: Record<string, unknown>;
+  description: string;
   task_ids: string[];
 }
 
@@ -103,10 +97,25 @@ export const api = {
     }),
   listConstraints: (pipelineId: string) =>
     request<Constraint[]>(`/pipelines/${pipelineId}/constraints`),
+  getConstraint: (pipelineId: string, constraintId: string) =>
+    request<Constraint>(`/pipelines/${pipelineId}/constraints/${constraintId}`),
   createConstraint: (pipelineId: string, body: Omit<Constraint, "id" | "pipeline_id">) =>
     request<Constraint>(`/pipelines/${pipelineId}/constraints`, {
       method: "POST",
       body: JSON.stringify(body),
+    }),
+  updateConstraint: (
+    pipelineId: string,
+    constraintId: string,
+    body: Partial<Omit<Constraint, "id" | "pipeline_id">>
+  ) =>
+    request<Constraint>(`/pipelines/${pipelineId}/constraints/${constraintId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  deleteConstraint: (pipelineId: string, constraintId: string) =>
+    request<void>(`/pipelines/${pipelineId}/constraints/${constraintId}`, {
+      method: "DELETE",
     }),
   validateConstraints: (pipelineId: string) =>
     request<{ valid: boolean; violations: Array<Record<string, unknown>> }>(

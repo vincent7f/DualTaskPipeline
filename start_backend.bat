@@ -24,6 +24,12 @@ if not defined DATABASE_URL (
   set "DATABASE_URL=sqlite+aiosqlite:///./taskpipeline.db"
 )
 
+echo Running database migrations...
+call .venv\Scripts\alembic upgrade head
+if errorlevel 1 (
+  echo Alembic migration failed. Continuing with startup auto-migration...
+)
+
 echo Starting backend at http://127.0.0.1:8000
 echo API docs: http://127.0.0.1:8000/docs
 echo Database: %DATABASE_URL%

@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.ai_propagator import AIPropagator, AIProposalResult
-from app.core.constraints import Z3ConstraintValidator
+from app.core.constraints import AIConstraintValidator
 from app.core.events import EventStore
 from app.core.graph import GraphService
 from app.core.impact import ImpactAnalyzer
@@ -30,7 +30,7 @@ class PropagationEngine:
     def __init__(self) -> None:
         self.event_store = EventStore()
         self.topology = TopologyService()
-        self.validator = Z3ConstraintValidator()
+        self.validator = AIConstraintValidator()
         self.ai = AIPropagator()
 
     async def propagate(
@@ -84,7 +84,7 @@ class PropagationEngine:
                 if ai_result.confidence < settings.ai_confidence_threshold:
                     continue
 
-                constraint_check = self.validator.validate_with_patch(
+                constraint_check = await self.validator.validate_with_patch(
                     tasks, constraints, target_task.id, ai_result.proposed_patch
                 )
 
@@ -149,6 +149,5 @@ class PropagationEngine:
     def _constraint_summary(constraint: Constraint) -> dict[str, Any]:
         return {
             "name": constraint.name,
-            "type": constraint.constraint_type.value,
-            "definition": constraint.definition,
+            "description": constraint.description,
         }

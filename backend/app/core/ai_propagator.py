@@ -51,8 +51,9 @@ Direction: {direction}
 Source change: {json.dumps(source_change, ensure_ascii=False)}
 Target task: {json.dumps(target_task, ensure_ascii=False)}
 Edge context: {json.dumps(edge_context, ensure_ascii=False)}
-Constraints: {json.dumps(constraints, ensure_ascii=False)}
+Constraints (natural language rules): {json.dumps(constraints, ensure_ascii=False)}
 
+Respect all constraints when proposing changes.
 Respond ONLY with valid JSON:
 {{"proposed_patch": [...], "rationale": "...", "confidence": 0.0-1.0}}
 
@@ -93,11 +94,9 @@ Patch paths must use /payload/<field> or /status. Keep changes minimal and justi
                     rationale_parts.append("Downstream blocker requires upstream attention")
 
         for constraint in constraints:
-            if constraint.get("type") == "field_sum":
-                field = constraint.get("definition", {}).get("field", "budget")
-                limit = constraint.get("definition", {}).get("limit")
-                if limit is not None and field in target_task.get("payload", {}):
-                    rationale_parts.append(f"Check {field} against sum limit {limit}")
+            desc = constraint.get("description", "")
+            if desc:
+                rationale_parts.append(f"Consider constraint: {desc}")
 
         confidence = 0.75 if patch else 0.4
         return AIProposalResult(

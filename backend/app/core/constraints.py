@@ -1,34 +1,42 @@
+import copy
+import json
+import re
 import uuid
-from datetime import datetime
 from typing import Any
 
-from z3 import Bool, Implies, Int, Not, Real, Solver, sat
+from app.config import settings
+from app.models import Constraint, Task, TaskStatus
 
-from app.models import Constraint, ConstraintType, Task, TaskStatus
 
+class AIConstraintValidator:
+    """Validate horizontal constraints via LLM natural-language rules."""
 
-class Z3ConstraintValidator:
-    """Validate horizontal constraints using Z3 SMT solver."""
-
-    def validate_pipeline(self, tasks: list[Task], constraints: list[Constraint]) -> dict[str, Any]:
+    async def validate_pipeline(
+        self, tasks: list[Task], constraints: list[Constraint]
+    ) -> dict[str, Any]:
         violations: list[dict[str, Any]] = []
         for constraint in constraints:
-            result = self._validate_single(tasks, constraint)
+            result = await self._validate_single(tasks, constraint)
             if not result["valid"]:
                 violations.extend(result["violations"])
         return {"valid": len(violations) == 0, "violations": violations}
 
-    def validate_with_patch(
-        self, tasks: list[Task], constraints: list[Constraint], task_id: uuid.UUID, patch: list[dict]
+    async def validate_with_patch(
+        self,
+        tasks: list[Task],
+        constraints: list[Constraint],
+        task_id: uuid.UUID,
+        patch: list[dict],
     ) -> dict[str, Any]:
         simulated = self._apply_patch_to_tasks(tasks, task_id, patch)
-        return self.validate_pipeline(simulated, constraints)
+        relevant = [c for c in constraints if str(task_id) in {str(tid) for tid in c.task_ids}]
+        if not relevant:
+            return {"valid": True, "violations": []}
+        return await self.validate_pipeline(simulated, relevant)
 
     def _apply_patch_to_tasks(
         self, tasks: list[Task], task_id: uuid.UUID, patch: list[dict]
     ) -> list[Task]:
-        import copy
-
         cloned: list[Task] = []
         for task in tasks:
             t = copy.copy(task)
@@ -43,7 +51,9 @@ class Z3ConstraintValidator:
     @staticmethod
     def _apply_op(task: Task, op: dict) -> None:
         path = op.get("path", "")
-        if path.startswith("/payload/"):
+        if path == "/payload" and op["op"] == "replace":
+            task.payload = dict(op.get("value") or {})
+        elif path.startswith("/payload/"):
             key = path.removeprefix("/payload/")
             if op["op"] in ("add", "replace"):
                 task.payload[key] = op.get("value")
@@ -51,10 +61,12 @@ class Z3ConstraintValidator:
                 task.payload.pop(key, None)
         elif path == "/status" and op["op"] == "replace":
             task.status = TaskStatus(op.get("value"))
+        elif path == "/title" and op["op"] == "replace":
+            task.title = str(op.get("value", task.title))
 
-    def _validate_single(self, tasks: list[Task], constraint: Constraint) -> dict[str, Any]:
+    async def _validate_single(self, tasks: list[Task], constraint: Constraint) -> dict[str, Any]:
         task_map = {t.id: t for t in tasks}
-        involved = []
+        involved: list[Task] = []
         for tid in constraint.task_ids:
             key = uuid.UUID(str(tid)) if not isinstance(tid, uuid.UUID) else tid
             if key in task_map:
@@ -62,119 +74,104 @@ class Z3ConstraintValidator:
         if not involved:
             return {"valid": True, "violations": []}
 
-        definition = constraint.definition
+        if settings.openai_api_key:
+            try:
+                return await self._validate_with_llm(involved, constraint)
+            except Exception:
+                pass
 
-        if constraint.constraint_type == ConstraintType.FIELD_SUM:
-            return self._validate_field_sum_python(involved, definition, constraint)
+        return self._validate_heuristic(involved, constraint)
 
-        solver = Solver()
+    async def _validate_with_llm(self, tasks: list[Task], constraint: Constraint) -> dict[str, Any]:
+        import litellm
 
-        try:
-            if constraint.constraint_type == ConstraintType.FIELD_EQUALITY:
-                self._add_field_equality(solver, involved, definition)
-            elif constraint.constraint_type == ConstraintType.TEMPORAL:
-                self._add_temporal(solver, involved, definition)
-            elif constraint.constraint_type == ConstraintType.STATUS_IMPLICATION:
-                self._add_status_implication(solver, involved, definition)
-            else:
-                return {"valid": True, "violations": []}
-        except Exception as exc:
-            return {
-                "valid": False,
-                "violations": [
-                    {
-                        "constraint_id": str(constraint.id),
-                        "constraint_name": constraint.name,
-                        "message": f"Constraint encoding error: {exc}",
-                    }
-                ],
+        task_context = [
+            {
+                "id": str(t.id),
+                "title": t.title,
+                "status": t.status.value,
+                "payload": t.payload,
             }
+            for t in tasks
+        ]
+        prompt = f"""You are a constraint validator for a task pipeline.
+Given related tasks and a natural-language constraint rule, decide whether the rule is satisfied.
 
-        if solver.check() == sat:
-            return {"valid": True, "violations": []}
+Constraint name: {constraint.name}
+Rule: {constraint.description}
+Related tasks: {json.dumps(task_context, ensure_ascii=False)}
 
+Respond ONLY with valid JSON:
+{{"valid": true, "violations": []}}
+or
+{{"valid": false, "violations": [{{"message": "explain the violation in Chinese"}}]}}"""
+
+        response = await litellm.acompletion(
+            model=settings.litellm_model,
+            messages=[{"role": "user", "content": prompt}],
+            api_key=settings.openai_api_key or None,
+        )
+        content = response.choices[0].message.content or ""
+        parsed = self._parse_json_response(content)
+        valid = bool(parsed.get("valid", True))
+        violations = parsed.get("violations") or []
+        if not valid and not violations:
+            violations = [{"message": f"约束 '{constraint.name}' 未满足"}]
         return {
-            "valid": False,
+            "valid": valid,
             "violations": [
                 {
                     "constraint_id": str(constraint.id),
                     "constraint_name": constraint.name,
-                    "constraint_type": constraint.constraint_type.value,
-                    "message": f"Constraint '{constraint.name}' is violated",
+                    **v,
                 }
+                for v in violations
             ],
         }
 
-    def _validate_field_sum_python(
-        self, tasks: list[Task], definition: dict, constraint: Constraint
-    ) -> dict[str, Any]:
-        field = definition.get("field", "budget")
-        limit = float(definition.get("limit", 0))
-        total = sum(float(self._get_field(t, field) or 0) for t in tasks)
-        if total <= limit:
-            return {"valid": True, "violations": []}
-        return {
-            "valid": False,
-            "violations": [
-                {
-                    "constraint_id": str(constraint.id),
-                    "constraint_name": constraint.name,
-                    "constraint_type": constraint.constraint_type.value,
-                    "message": f"Sum of {field} ({total}) exceeds limit ({limit})",
+    def _validate_heuristic(self, tasks: list[Task], constraint: Constraint) -> dict[str, Any]:
+        desc = constraint.description
+        desc_lower = desc.lower()
+
+        if "budget" in desc_lower or "预算" in desc:
+            numbers = [float(n) for n in re.findall(r"\d+(?:\.\d+)?", desc)]
+            if numbers:
+                limit = numbers[-1]
+                total = sum(float(t.payload.get("budget") or 0) for t in tasks)
+                if total > limit:
+                    return {
+                        "valid": False,
+                        "violations": [
+                            {
+                                "constraint_id": str(constraint.id),
+                                "constraint_name": constraint.name,
+                                "message": f"预算总和 {total} 超过限制 {limit}",
+                            }
+                        ],
+                    }
+
+        if "相同" in desc or "一致" in desc or "equal" in desc_lower:
+            field_match = re.search(r"['\"]?(\w+)['\"]?\s*字段", desc)
+            field = field_match.group(1) if field_match else "scope"
+            values = [t.payload.get(field) for t in tasks if field in t.payload]
+            if len(values) >= 2 and len(set(map(str, values))) > 1:
+                return {
+                    "valid": False,
+                    "violations": [
+                        {
+                            "constraint_id": str(constraint.id),
+                            "constraint_name": constraint.name,
+                            "message": f"任务 {field} 字段不一致: {values}",
+                        }
+                    ],
                 }
-            ],
-        }
+
+        return {"valid": True, "violations": []}
 
     @staticmethod
-    def _get_field(task: Task, field: str) -> Any:
-        if field == "status":
-            return task.status.value
-        return task.payload.get(field)
-
-    def _add_field_equality(self, solver: Solver, tasks: list[Task], definition: dict) -> None:
-        if len(tasks) < 2:
-            return
-        field_a = definition.get("field_a", definition.get("field", "value"))
-        field_b = definition.get("field_b", field_a)
-        val_a = self._get_field(tasks[0], field_a)
-        val_b = self._get_field(tasks[1], field_b)
-        if isinstance(val_a, (int, float)) and isinstance(val_b, (int, float)):
-            va, vb = Real("a"), Real("b")
-            solver.add(va == val_a, vb == val_b, va == vb)
-        else:
-            ba, bb = Bool("a"), Bool("b")
-            solver.add(ba == (str(val_a) == str(val_b)), bb == True, ba == bb)
-
-    def _add_temporal(self, solver: Solver, tasks: list[Task], definition: dict) -> None:
-        if len(tasks) < 2:
-            return
-        end_field = definition.get("end_field", "end_date")
-        start_field = definition.get("start_field", "start_date")
-        end_val = self._parse_date(self._get_field(tasks[0], end_field))
-        start_val = self._parse_date(self._get_field(tasks[1], start_field))
-        if end_val is None or start_val is None:
-            return
-        end_i, start_i = Int("end"), Int("start")
-        solver.add(end_i == end_val, start_i == start_val, end_i <= start_i)
-
-    def _add_status_implication(self, solver: Solver, tasks: list[Task], definition: dict) -> None:
-        if len(tasks) < 2:
-            return
-        antecedent_status = definition.get("if_status", TaskStatus.DONE.value)
-        consequent_status = definition.get("then_status_not", TaskStatus.BLOCKED.value)
-        a_done = tasks[0].status.value == antecedent_status
-        b_blocked = tasks[1].status.value == consequent_status
-        a, b = Bool("a_done"), Bool("b_blocked")
-        solver.add(a == a_done, b == b_blocked, Implies(a, Not(b)))
-
-    @staticmethod
-    def _parse_date(value: Any) -> int | None:
-        if value is None:
-            return None
-        if isinstance(value, (int, float)):
-            return int(value)
-        try:
-            return int(datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp())
-        except ValueError:
-            return None
-
+    def _parse_json_response(content: str) -> dict[str, Any]:
+        content = content.strip()
+        if content.startswith("```"):
+            content = re.sub(r"^```(?:json)?\n?", "", content)
+            content = re.sub(r"\n?```$", "", content)
+        return json.loads(content)

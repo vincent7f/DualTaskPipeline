@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { api, type Pipeline, type Task } from "./api/client";
+import { api, type Constraint, type Pipeline, type Task } from "./api/client";
 import { ConstraintEditor } from "./components/ConstraintEditor";
 import { PipelineCanvas } from "./components/PipelineCanvas";
 import { ProposalReview } from "./components/ProposalReview";
@@ -13,6 +13,8 @@ function AppShell() {
   const qc = useQueryClient();
   const [pipelineId, setPipelineId] = useState<string | null>(null);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+  const [selectedConstraint, setSelectedConstraint] = useState<Constraint | null>(null);
+  const [isCreatingConstraint, setIsCreatingConstraint] = useState(false);
   const [highlights, setHighlights] = useState<
     Record<string, "upstream" | "downstream" | "constraint">
   >({});
@@ -105,7 +107,40 @@ function AppShell() {
   const createConstraint = useMutation({
     mutationFn: (body: Parameters<typeof api.createConstraint>[1]) =>
       api.createConstraint(pipelineId!, body),
+    onSuccess: (created) => {
+      qc.invalidateQueries({ queryKey: ["constraints", pipelineId] });
+      setIsCreatingConstraint(false);
+      setSelectedConstraint(created);
+    },
+    onError: (error) => {
+      alert(`创建约束失败: ${error.message}`);
+    },
+  });
+
+  const updateConstraint = useMutation({
+    mutationFn: ({
+      constraintId,
+      body,
+    }: {
+      constraintId: string;
+      body: Parameters<typeof api.updateConstraint>[2];
+    }) => api.updateConstraint(pipelineId!, constraintId, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["constraints", pipelineId] }),
+    onError: (error) => {
+      alert(`保存约束失败: ${error.message}`);
+    },
+  });
+
+  const deleteConstraint = useMutation({
+    mutationFn: (constraintId: string) => api.deleteConstraint(pipelineId!, constraintId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["constraints", pipelineId] });
+      setSelectedConstraint(null);
+      setIsCreatingConstraint(false);
+    },
+    onError: (error) => {
+      alert(`删除约束失败: ${error.message}`);
+    },
   });
 
   const approveProposal = useMutation({
@@ -134,6 +169,14 @@ function AppShell() {
     }
   }, [tasksQuery.data, selectedTask]);
 
+  useEffect(() => {
+    if (!selectedConstraint || !constraintsQuery.data || isCreatingConstraint) return;
+    const updated = constraintsQuery.data.find((c) => c.id === selectedConstraint.id);
+    if (updated && updated !== selectedConstraint) {
+      setSelectedConstraint(updated);
+    }
+  }, [constraintsQuery.data, selectedConstraint, isCreatingConstraint]);
+
   return (
     <div className="app">
       <header>
@@ -145,6 +188,8 @@ function AppShell() {
             onChange={(e) => {
               setPipelineId(e.target.value || null);
               setSelectedTask(null);
+              setSelectedConstraint(null);
+              setIsCreatingConstraint(false);
               setHighlights({});
             }}
           >
@@ -156,6 +201,16 @@ function AppShell() {
             ))}
           </select>
           {pipelineId && <button onClick={() => createTask.mutate()}>添加任务</button>}
+          {pipelineId && (
+            <button
+              onClick={() => {
+                setSelectedConstraint(null);
+                setIsCreatingConstraint(true);
+              }}
+            >
+              添加约束
+            </button>
+          )}
         </div>
         {currentPipeline && <span className="subtitle">{currentPipeline.name}</span>}
       </header>
@@ -183,6 +238,12 @@ function AppShell() {
         <aside className="sidebar">
           <TaskPanel
             task={selectedTask}
+            tasks={tasksQuery.data ?? []}
+            constraints={constraintsQuery.data ?? []}
+            onSelectConstraint={(c) => {
+              setSelectedConstraint(c);
+              setIsCreatingConstraint(false);
+            }}
             onSave={(taskId, title, payload, status) =>
               updateTask.mutate({ taskId, body: { title, payload, status } })
             }
@@ -193,7 +254,21 @@ function AppShell() {
               <ConstraintEditor
                 tasks={tasksQuery.data ?? []}
                 constraints={constraintsQuery.data ?? []}
-                onCreate={(body) => createConstraint.mutate(body)}
+                selectedConstraint={selectedConstraint}
+                isCreating={isCreatingConstraint}
+                onSelect={(c) => {
+                  setSelectedConstraint(c);
+                  setIsCreatingConstraint(false);
+                }}
+                onStartCreate={() => {
+                  setSelectedConstraint(null);
+                  setIsCreatingConstraint(true);
+                }}
+                onSave={(body) => createConstraint.mutate(body)}
+                onUpdate={(constraintId, body) =>
+                  updateConstraint.mutate({ constraintId, body })
+                }
+                onDelete={(constraintId) => deleteConstraint.mutate(constraintId)}
                 onValidate={async () => {
                   const result = await api.validateConstraints(pipelineId);
                   setValidation(result);

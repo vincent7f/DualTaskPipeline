@@ -22,6 +22,7 @@ class TaskStatus(str, enum.Enum):
 
 
 class ConstraintType(str, enum.Enum):
+    NATURAL_LANGUAGE = "natural_language"
     FIELD_EQUALITY = "field_equality"
     FIELD_SUM = "field_sum"
     TEMPORAL = "temporal"
@@ -105,7 +106,10 @@ class Constraint(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     pipeline_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pipelines.id", ondelete="CASCADE"))
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    constraint_type: Mapped[ConstraintType] = mapped_column(Enum(ConstraintType), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    constraint_type: Mapped[ConstraintType] = mapped_column(
+        Enum(ConstraintType), default=ConstraintType.NATURAL_LANGUAGE, nullable=False
+    )
     definition: Mapped[dict] = mapped_column(JSON, default=dict)
     task_ids: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models import ConstraintType, EdgeType, ProposalDirection, ProposalStatus, TaskStatus
+from app.models import EdgeType, ProposalDirection, ProposalStatus, TaskStatus
 
 
 class PipelineCreate(BaseModel):
@@ -85,9 +85,14 @@ class TaskEdgeRead(BaseModel):
 
 class ConstraintCreate(BaseModel):
     name: str
-    constraint_type: ConstraintType
-    definition: dict = Field(default_factory=dict)
+    description: str
     task_ids: list[UUID] = Field(default_factory=list)
+
+
+class ConstraintUpdate(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    task_ids: list[UUID] | None = None
 
 
 class ConstraintRead(BaseModel):
@@ -96,8 +101,7 @@ class ConstraintRead(BaseModel):
     id: UUID
     pipeline_id: UUID
     name: str
-    constraint_type: ConstraintType
-    definition: dict
+    description: str
     task_ids: list
     created_at: datetime
 

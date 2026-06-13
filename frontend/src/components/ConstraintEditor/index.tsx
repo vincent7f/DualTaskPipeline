@@ -1,15 +1,19 @@
-import { useState } from "react";
-import type { Constraint, ConstraintType, Task } from "../../api/client";
+import { useEffect, useState } from "react";
+import type { Constraint, Task } from "../../api/client";
 
 interface ConstraintEditorProps {
   tasks: Task[];
   constraints: Constraint[];
-  onCreate: (body: {
-    name: string;
-    constraint_type: ConstraintType;
-    definition: Record<string, unknown>;
-    task_ids: string[];
-  }) => void;
+  selectedConstraint: Constraint | null;
+  isCreating: boolean;
+  onSelect: (constraint: Constraint | null) => void;
+  onStartCreate: () => void;
+  onSave: (body: { name: string; description: string; task_ids: string[] }) => void;
+  onUpdate: (
+    constraintId: string,
+    body: { name: string; description: string; task_ids: string[] }
+  ) => void;
+  onDelete: (constraintId: string) => void;
   onValidate: () => void;
   validation: { valid: boolean; violations: Array<Record<string, unknown>> } | null;
 }
@@ -17,80 +21,149 @@ interface ConstraintEditorProps {
 export function ConstraintEditor({
   tasks,
   constraints,
-  onCreate,
+  selectedConstraint,
+  isCreating,
+  onSelect,
+  onStartCreate,
+  onSave,
+  onUpdate,
+  onDelete,
   onValidate,
   validation,
 }: ConstraintEditorProps) {
-  const [name, setName] = useState("Budget cap");
-  const [type, setType] = useState<ConstraintType>("field_sum");
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
-  const [limit, setLimit] = useState("100000");
+
+  useEffect(() => {
+    if (isCreating) {
+      setName("新约束");
+      setDescription("");
+      setSelected([]);
+      return;
+    }
+    if (selectedConstraint) {
+      setName(selectedConstraint.name);
+      setDescription(selectedConstraint.description);
+      setSelected(selectedConstraint.task_ids);
+    }
+  }, [selectedConstraint, isCreating]);
 
   const toggle = (id: string) => {
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const create = () => {
-    if (selected.length < 2 && type !== "field_sum") {
-      alert("至少选择两个任务");
+  const save = () => {
+    if (!name.trim()) {
+      alert("约束名称不能为空");
       return;
     }
-    onCreate({
-      name,
-      constraint_type: type,
-      definition: type === "field_sum" ? { field: "budget", limit: Number(limit) } : {},
+    if (!description.trim()) {
+      alert("请填写约束描述");
+      return;
+    }
+    if (selected.length === 0) {
+      alert("至少选择一个关联任务");
+      return;
+    }
+    const body = {
+      name: name.trim(),
+      description: description.trim(),
       task_ids: selected,
-    });
+    };
+    if (isCreating) {
+      onSave(body);
+    } else if (selectedConstraint) {
+      onUpdate(selectedConstraint.id, body);
+    }
   };
+
+  const remove = () => {
+    if (!selectedConstraint || isCreating) return;
+    if (!confirm(`确定删除约束「${selectedConstraint.name}」？`)) return;
+    onDelete(selectedConstraint.id);
+  };
+
+  const editing = isCreating || selectedConstraint !== null;
 
   return (
     <div className="panel">
-      <h3>横向约束</h3>
-      <label>
-        名称
-        <input value={name} onChange={(e) => setName(e.target.value)} />
-      </label>
-      <label>
-        类型
-        <select value={type} onChange={(e) => setType(e.target.value as ConstraintType)}>
-          <option value="field_sum">field_sum</option>
-          <option value="field_equality">field_equality</option>
-          <option value="temporal">temporal</option>
-          <option value="status_implication">status_implication</option>
-        </select>
-      </label>
-      {type === "field_sum" && (
-        <label>
-          Limit
-          <input value={limit} onChange={(e) => setLimit(e.target.value)} />
-        </label>
-      )}
-      <div className="task-picks">
-        {tasks.map((t) => (
-          <label key={t.id}>
-            <input
-              type="checkbox"
-              checked={selected.includes(t.id)}
-              onChange={() => toggle(t.id)}
-            />
-            {t.title}
-          </label>
-        ))}
+      <div className="panel-header">
+        <h3>横向约束</h3>
+        <button type="button" onClick={onStartCreate}>
+          新建
+        </button>
       </div>
-      <div className="row">
-        <button onClick={create}>添加约束</button>
-        <button onClick={onValidate}>校验</button>
-      </div>
-      <ul className="constraint-list">
-        {constraints.map((c) => (
-          <li key={c.id}>
-            {c.name} ({c.constraint_type})
-          </li>
-        ))}
+      <p className="hint">用自然语言描述约束规则，AI 会在校验和传播时自动执行。</p>
+
+      <ul className="constraint-list selectable">
+        {constraints.length === 0 ? (
+          <li className="constraint-empty">暂无约束</li>
+        ) : (
+          constraints.map((c) => (
+            <li
+              key={c.id}
+              className={selectedConstraint?.id === c.id && !isCreating ? "selected" : ""}
+              onClick={() => onSelect(c)}
+            >
+              <strong>{c.name}</strong>
+              <div className="constraint-desc">{c.description}</div>
+            </li>
+          ))
+        )}
       </ul>
+
+      {!editing ? (
+        <div className="panel empty compact">选择约束进行编辑，或点击「新建」</div>
+      ) : (
+        <>
+          <label>
+            名称
+            <input type="text" value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label>
+            约束描述
+            <textarea
+              rows={4}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="例如：所有关联任务的 scope 字段必须相同"
+            />
+          </label>
+          <div className="task-picks">
+            <span className="payload-label">关联任务</span>
+            {tasks.map((t) => (
+              <label key={t.id}>
+                <input
+                  type="checkbox"
+                  checked={selected.includes(t.id)}
+                  onChange={() => toggle(t.id)}
+                />
+                {t.title}
+              </label>
+            ))}
+          </div>
+          <div className="row">
+            <button type="button" onClick={save}>{isCreating ? "创建" : "保存"}</button>
+            {!isCreating && selectedConstraint && (
+              <button type="button" className="danger" onClick={remove}>
+                删除
+              </button>
+            )}
+            <button type="button" onClick={onValidate}>AI 校验</button>
+          </div>
+        </>
+      )}
+
       {validation && (
         <div className={validation.valid ? "ok" : "err"}>
           {validation.valid ? "约束满足" : `违反 ${validation.violations.length} 项`}
+          {!validation.valid &&
+            validation.violations.map((v, i) => (
+              <div key={i} className="violation-msg">
+                {String(v.message ?? JSON.stringify(v))}
+              </div>
+            ))}
         </div>
       )}
     </div>

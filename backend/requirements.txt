@@ -6,7 +6,6 @@ alembic>=1.14.0
 pydantic>=2.10.0
 pydantic-settings>=2.6.0
 networkx>=3.4.0
-z3-solver>=4.13.0
 celery>=5.4.0
 redis>=5.2.0
 litellm>=1.55.0

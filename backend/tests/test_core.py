@@ -5,7 +5,7 @@ import pytest
 from app.core.graph import GraphService
 from app.core.impact import ImpactAnalyzer
 from app.core.topology import TopologyService
-from app.models import Constraint, ConstraintType, EdgeType, Task, TaskEdge, TaskStatus
+from app.models import Constraint, EdgeType, Task, TaskEdge, TaskStatus
 
 
 def _task(tid: uuid.UUID, title: str) -> Task:
@@ -58,8 +58,7 @@ def test_impact_includes_constraint_linked():
         id=uuid.uuid4(),
         pipeline_id=uuid.uuid4(),
         name="link",
-        constraint_type=ConstraintType.FIELD_SUM,
-        definition={"field": "budget", "limit": 100},
+        description="关联任务预算总和不超过 100",
         task_ids=[str(a), str(b)],
     )
     analyzer = ImpactAnalyzer(graph, [constraint])

@@ -5,12 +5,14 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import constraints, edges, pipelines, propagation, tasks
 from app.database import Base, engine
+from app.migrate import upgrade_schema
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(upgrade_schema)
     yield
     await engine.dispose()
 

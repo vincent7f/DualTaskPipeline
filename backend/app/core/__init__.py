@@ -1,5 +1,5 @@
 from app.core.ai_propagator import AIPropagator
-from app.core.constraints import Z3ConstraintValidator
+from app.core.constraints import AIConstraintValidator
 from app.core.events import EventStore
 from app.core.graph import GraphService
 from app.core.impact import ImpactAnalyzer
@@ -10,7 +10,7 @@ __all__ = [
     "GraphService",
     "ImpactAnalyzer",
     "TopologyService",
-    "Z3ConstraintValidator",
+    "AIConstraintValidator",
     "EventStore",
     "PropagationEngine",
     "AIPropagator",

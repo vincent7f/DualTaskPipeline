@@ -95,7 +95,7 @@ async def test_change_propagation_heuristic(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_field_sum_constraint(client: AsyncClient):
+async def test_natural_language_constraint(client: AsyncClient):
     pipeline = (await client.post("/pipelines", json={"name": "Constraint Test"})).json()
     pid = pipeline["id"]
 
@@ -106,8 +106,7 @@ async def test_field_sum_constraint(client: AsyncClient):
         f"/pipelines/{pid}/constraints",
         json={
             "name": "Budget cap",
-            "constraint_type": "field_sum",
-            "definition": {"field": "budget", "limit": 100000},
+            "description": "所有关联任务的 budget 字段总和不超过 100000",
             "task_ids": [task_d["id"], task_e["id"]],
         },
     )
@@ -126,6 +125,48 @@ async def test_field_sum_constraint(client: AsyncClient):
     result = validate_resp2.json()
     assert result["valid"] is False
     assert len(result["violations"]) >= 1
+
+
+@pytest.mark.asyncio
+async def test_constraint_crud(client: AsyncClient):
+    pipeline = (await client.post("/pipelines", json={"name": "Constraint CRUD"})).json()
+    pid = pipeline["id"]
+
+    task_a = (await client.post(f"/pipelines/{pid}/tasks", json={"title": "A"})).json()
+    task_b = (await client.post(f"/pipelines/{pid}/tasks", json={"title": "B"})).json()
+
+    create_resp = await client.post(
+        f"/pipelines/{pid}/constraints",
+        json={
+            "name": "Scope match",
+            "description": "A 和 B 的 scope 字段必须相同",
+            "task_ids": [task_a["id"], task_b["id"]],
+        },
+    )
+    assert create_resp.status_code == 201
+    constraint = create_resp.json()
+    cid = constraint["id"]
+
+    list_resp = await client.get(f"/pipelines/{pid}/constraints")
+    assert list_resp.status_code == 200
+    assert len(list_resp.json()) == 1
+
+    get_resp = await client.get(f"/pipelines/{pid}/constraints/{cid}")
+    assert get_resp.status_code == 200
+    assert get_resp.json()["name"] == "Scope match"
+
+    patch_resp = await client.patch(
+        f"/pipelines/{pid}/constraints/{cid}",
+        json={"name": "Scope sync", "description": "scope 字段保持一致"},
+    )
+    assert patch_resp.status_code == 200
+    assert patch_resp.json()["name"] == "Scope sync"
+
+    delete_resp = await client.delete(f"/pipelines/{pid}/constraints/{cid}")
+    assert delete_resp.status_code == 204
+
+    list_resp2 = await client.get(f"/pipelines/{pid}/constraints")
+    assert list_resp2.json() == []
 
 
 @pytest.mark.asyncio
